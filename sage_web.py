@@ -485,13 +485,15 @@ body {
   display:flex;
   flex-direction:column;
   height:100dvh;
-  overflow:hidden;
+  /* overflow:hidden removed — causes iOS Safari to swallow touch events
+     on elements inside position:fixed stacking contexts */
 }
 
 /* grid background */
 body::before {
   content:'';
-  position:fixed; inset:0;
+  position:fixed;
+  top:0; right:0; bottom:0; left:0; /* inset shorthand unsupported < iOS 14.5 */
   background-image:
     linear-gradient(rgba(123,159,255,0.03) 1px, transparent 1px),
     linear-gradient(90deg, rgba(123,159,255,0.03) 1px, transparent 1px);
@@ -545,6 +547,7 @@ header {
 .sidebar.closed { width:0; opacity:0; pointer-events:none; overflow:hidden; }
 .sidebar-scroll {
   overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
   flex:1;
   padding:16px;
   display:flex; flex-direction:column; gap:18px;
@@ -586,6 +589,7 @@ header {
 
 .messages {
   flex:1; overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
   padding:16px;
   display:flex; flex-direction:column; gap:14px;
 }
@@ -686,6 +690,7 @@ header {
   cursor:pointer; font-size:16px; flex-shrink:0;
   transition:all 0.15s; color:var(--dim);
   -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
 }
 .action-btn:hover, .action-btn:active { border-color:var(--border2); color:var(--text); }
 #send-btn { color:var(--accent); border-color:rgba(123,159,255,0.3); background:rgba(123,159,255,0.08); }
@@ -700,11 +705,13 @@ header {
   background:none; border:1px solid var(--border); color:var(--dim);
   border-radius:6px; width:28px; height:28px; cursor:pointer;
   font-size:13px; display:flex; align-items:center; justify-content:center;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation;
 }
 #tts-btn {
   font-size:9px; letter-spacing:1px; font-family:'IBM Plex Mono',monospace;
   background:none; border:1px solid var(--border); color:var(--dim);
   border-radius:6px; padding:4px 9px; cursor:pointer;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation;
 }
 #tts-btn.on { color:var(--accent); border-color:rgba(123,159,255,0.4); }
 </style>
@@ -788,13 +795,20 @@ header {
 <script>
 if (window.marked) marked.use({breaks:true, gfm:true});
 
-const socket = io();
-let generating = false;
-let currentBubble = null;
-let streamBuf = '';
-let ttsOn = false;
-let listening = false;
-let recognition = null;
+/* Use var (not const/let) at global scope: if io() throws (CDN blocked,
+   network error), const/let variables stay in the temporal dead zone and
+   every onclick handler silently throws ReferenceError. var hoists as
+   undefined so the page degrades gracefully instead of dying. */
+var socket;
+try { socket = io(); } catch(e) {
+  socket = {on:function(){}, emit:function(){}, off:function(){}, connected:false};
+}
+var generating = false;
+var currentBubble = null;
+var streamBuf = '';
+var ttsOn = false;
+var listening = false;
+var recognition = null;
 
 // ── Socket ────────────────────────────────────────────────────────────────────
 socket.on('token', function(d) {
@@ -1033,27 +1047,31 @@ function speakText(text) {
 // ── STT ───────────────────────────────────────────────────────────────────────
 var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR) {
-  recognition = new SR();
-  recognition.continuous = false;
-  recognition.interimResults = true;
-  recognition.lang = 'en-US';
-  recognition.onresult = function(e) {
-    var t = Array.from(e.results).map(function(r){return r[0].transcript;}).join('');
-    document.getElementById('msg-input').value = t;
-    if (e.results[e.results.length-1].isFinal) recognition.stop();
-  };
-  recognition.onend = function() {
-    listening = false;
-    document.getElementById('voice-btn').classList.remove('listening');
-    document.getElementById('voice-btn').textContent = '🎤';
-    var v = document.getElementById('msg-input').value.trim();
-    if (v && !generating) setTimeout(sendMessage, 150);
-  };
-  recognition.onerror = function() {
-    listening = false;
-    document.getElementById('voice-btn').classList.remove('listening');
-    document.getElementById('voice-btn').textContent = '🎤';
-  };
+  /* iOS Safari requires HTTPS for SpeechRecognition; new SR() throws
+     SecurityError on plain HTTP — wrap so the crash doesn't kill the script */
+  try {
+    recognition = new SR();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+    recognition.onresult = function(e) {
+      var t = Array.from(e.results).map(function(r){return r[0].transcript;}).join('');
+      document.getElementById('msg-input').value = t;
+      if (e.results[e.results.length-1].isFinal) recognition.stop();
+    };
+    recognition.onend = function() {
+      listening = false;
+      document.getElementById('voice-btn').classList.remove('listening');
+      document.getElementById('voice-btn').textContent = '🎤';
+      var v = document.getElementById('msg-input').value.trim();
+      if (v && !generating) setTimeout(sendMessage, 150);
+    };
+    recognition.onerror = function() {
+      listening = false;
+      document.getElementById('voice-btn').classList.remove('listening');
+      document.getElementById('voice-btn').textContent = '🎤';
+    };
+  } catch(e) { recognition = null; }
 }
 
 function toggleVoice() {
