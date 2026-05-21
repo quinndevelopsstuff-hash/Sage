@@ -786,7 +786,7 @@ header {
 </div>
 
 <script>
-if (window.marked) marked.setOptions({breaks:true, gfm:true});
+if (window.marked) marked.use({breaks:true, gfm:true});
 
 const socket = io();
 let generating = false;
