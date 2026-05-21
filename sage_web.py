@@ -479,27 +479,19 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 * { margin:0; padding:0; box-sizing:border-box; }
 html { height:100%; }
 body {
-  background:var(--bg);
+  background-color:var(--bg);
+  /* Grid baked into body — eliminates the position:fixed ::before pseudo-element.
+     On iOS Safari, position:fixed pseudo-elements create a GPU compositing layer
+     that intercepts touch events even with pointer-events:none. */
+  background-image:
+    linear-gradient(rgba(123,159,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(123,159,255,0.03) 1px, transparent 1px);
+  background-size:32px 32px;
   color:var(--text);
   font-family:'IBM Plex Mono', monospace;
   display:flex;
   flex-direction:column;
   height:100dvh;
-  /* overflow:hidden removed — causes iOS Safari to swallow touch events
-     on elements inside position:fixed stacking contexts */
-}
-
-/* grid background */
-body::before {
-  content:'';
-  position:fixed;
-  top:0; right:0; bottom:0; left:0; /* inset shorthand unsupported < iOS 14.5 */
-  background-image:
-    linear-gradient(rgba(123,159,255,0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(123,159,255,0.03) 1px, transparent 1px);
-  background-size:32px 32px;
-  pointer-events:none;
-  z-index:0;
 }
 
 /* ── Header ── */
@@ -508,9 +500,12 @@ header {
   background:rgba(2,4,8,0.95);
   border-bottom:1px solid var(--border);
   padding:0 16px;
-  height:50px;
+  /* safe-area-inset-top handles iPhone notch / Dynamic Island */
+  padding-top:env(safe-area-inset-top);
+  height:calc(50px + env(safe-area-inset-top));
   display:flex; align-items:center; justify-content:space-between;
   flex-shrink:0;
+  -webkit-backdrop-filter:blur(12px);
   backdrop-filter:blur(12px);
 }
 .logo {
@@ -530,7 +525,6 @@ header {
 
 /* ── Layout ── */
 .layout {
-  position:relative; z-index:1;
   display:flex; flex:1; overflow:hidden;
 }
 
@@ -671,7 +665,10 @@ header {
 
 /* input */
 .input-bar {
-  display:flex; gap:8px; padding:10px 14px;
+  display:flex; gap:8px;
+  padding:10px 14px;
+  /* safe-area-inset-bottom keeps buttons above iPhone home indicator */
+  padding-bottom:calc(10px + env(safe-area-inset-bottom));
   border-top:1px solid var(--border);
   background:var(--bg2); flex-shrink:0;
 }
